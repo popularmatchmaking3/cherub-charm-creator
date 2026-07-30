@@ -1,0 +1,9 @@
+{
+  "manifestUrl": "https://uniteddisabledmatrimony.com/manifest.json",
+  "applicationId": "com.uniteddisabledmatrimony.app",
+  "name": "United Disabled Matrimony",
+  "launcherName": "United Disabled Matrimony",
+  "host": "uniteddisabledmatrimony.com",
+  "startUrl": "/",
+  "enableNotifications": false
+}

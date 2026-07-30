@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.uniteddisabledmatrimony.app'
+    compileSdk 33
+
+    defaultConfig {
+        applicationId "com.uniteddisabledmatrimony.app"
+        minSdk 21
+        targetSdk 33
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            // Replace the signing config with your release keystore
+            // signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    // signingConfigs {
+    //     release {
+    //         storeFile file('<path-to-keystore>')
+    //         storePassword '<store-password>'
+    //         keyAlias '<key-alias>'
+    //         keyPassword '<key-password>'
+    //     }
+    // }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.10.1'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.9.0'
+
+    // Android Browser Helper (TWA)
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.4.0'
+}
