@@ -2,8 +2,19 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  MessageCircle, Phone, Video, Heart, Check, Lock, Ban, Flag,
-  MoreVertical, BadgeCheck, ImageOff, X, Clock,
+  MessageCircle,
+  Phone,
+  Video,
+  Heart,
+  Check,
+  Lock,
+  Ban,
+  Flag,
+  MoreVertical,
+  BadgeCheck,
+  ImageOff,
+  X,
+  Clock,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
@@ -11,10 +22,19 @@ import { Button } from "@/components/ui/button";
 import { categoryLabel } from "@/lib/profile-options";
 import { useAppSettings } from "@/lib/use-app-settings";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   acceptInterestAndEnsureConversation,
@@ -88,17 +108,25 @@ function MemberProfilePage() {
       const [{ data: p }, state, { data: blk }, { data: req }] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", id).maybeSingle(),
         getConnectionState(user.id, id).catch(() => ({ state: "none" as const, incomingId: null })),
-        supabase.from("user_blocks").select("id")
-          .eq("blocker_id", user.id).eq("blocked_id", id).maybeSingle(),
-        supabase.from("photo_access_requests").select("status")
-          .eq("requester_id", user.id).eq("owner_id", id).maybeSingle(),
+        supabase
+          .from("user_blocks")
+          .select("id")
+          .eq("blocker_id", user.id)
+          .eq("blocked_id", id)
+          .maybeSingle(),
+        supabase
+          .from("photo_access_requests")
+          .select("status")
+          .eq("requester_id", user.id)
+          .eq("owner_id", id)
+          .maybeSingle(),
       ]);
       if (!mounted) return;
       setProfile(p as Profile | null);
       setConnection(state.state);
       setIncomingId(state.incomingId);
       setBlocked(!!blk);
-      setPhotoAccess(((req?.status as PhotoAccessState | undefined) ?? "none"));
+      setPhotoAccess((req?.status as PhotoAccessState | undefined) ?? "none");
       setLoading(false);
     })();
     return () => {
@@ -116,14 +144,17 @@ function MemberProfilePage() {
   async function requestPhotoAccess() {
     if (!user) return;
     setBusy(true);
-    const { error } = await supabase.from("photo_access_requests")
+    const { error } = await supabase
+      .from("photo_access_requests")
       .insert({ requester_id: user.id, owner_id: id });
     setBusy(false);
     if (error) {
       if (error.message.includes("duplicate")) {
         toast.info("You've already sent a request.");
         setPhotoAccess("pending");
-      } else { toast.error(error.message); }
+      } else {
+        toast.error(error.message);
+      }
       return;
     }
     toast.success("Photo access request sent.");
@@ -133,10 +164,16 @@ function MemberProfilePage() {
   async function cancelPhotoAccess() {
     if (!user) return;
     setBusy(true);
-    const { error } = await supabase.from("photo_access_requests").delete()
-      .eq("requester_id", user.id).eq("owner_id", id);
+    const { error } = await supabase
+      .from("photo_access_requests")
+      .delete()
+      .eq("requester_id", user.id)
+      .eq("owner_id", id);
     setBusy(false);
-    if (error) { toast.error(error.message); return; }
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success("Request cancelled.");
     setPhotoAccess("none");
   }
@@ -148,7 +185,9 @@ function MemberProfilePage() {
       await withdrawInterest(user.id, id);
       setConnection("none");
       toast.success("Interest withdrawn.");
-    } catch (e) { toast.error((e as Error).message); }
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
     setBusy(false);
   }
 
@@ -174,14 +213,20 @@ function MemberProfilePage() {
 
   async function blockUser() {
     if (!user) return;
-    if (!confirm(`Block ${profile?.full_name ?? "this member"}? Neither of you will be able to message or call each other.`)) return;
+    if (
+      !confirm(
+        `Block ${profile?.full_name ?? "this member"}? Neither of you will be able to message or call each other.`,
+      )
+    )
+      return;
     setBusy(true);
     const { error } = await supabase
       .from("user_blocks")
       .insert({ blocker_id: user.id, blocked_id: id });
     setBusy(false);
     if (error && !error.message.includes("duplicate")) {
-      toast.error(error.message); return;
+      toast.error(error.message);
+      return;
     }
     toast.success("Blocked.");
     setBlocked(true);
@@ -190,27 +235,44 @@ function MemberProfilePage() {
   async function unblockUser() {
     if (!user) return;
     setBusy(true);
-    const { error } = await supabase.from("user_blocks").delete()
-      .eq("blocker_id", user.id).eq("blocked_id", id);
+    const { error } = await supabase
+      .from("user_blocks")
+      .delete()
+      .eq("blocker_id", user.id)
+      .eq("blocked_id", id);
     setBusy(false);
-    if (error) { toast.error(error.message); return; }
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success("Unblocked.");
     setBlocked(false);
   }
 
   async function submitReport() {
     if (!user) return;
-    if (!reportCategory) { toast.error("Please select a category first."); return; }
-    const reason = reportReason.trim() || REPORT_CATEGORIES.find((c) => c.value === reportCategory)?.label || "Report";
+    if (!reportCategory) {
+      toast.error("Please select a category first.");
+      return;
+    }
+    const reason =
+      reportReason.trim() ||
+      REPORT_CATEGORIES.find((c) => c.value === reportCategory)?.label ||
+      "Report";
     setSubmitting(true);
     const { error } = await supabase.from("user_reports").insert({
-      reporter_id: user.id, reported_id: id, reason,
+      reporter_id: user.id,
+      reported_id: id,
+      reason,
       category: reportCategory,
       evidence: reportEvidence.trim() || null,
       context: "profile",
     });
     setSubmitting(false);
-    if (error) { toast.error(error.message); return; }
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success("Report submitted. The admin team will review it.");
     setReportOpen(false);
     setReportCategory("");
@@ -235,7 +297,9 @@ function MemberProfilePage() {
     if (!user) return;
     if (connection !== "matched") {
       toast.info(
-        connection === "sent" ? "You need their acceptance first." : "Please send an interest first.",
+        connection === "sent"
+          ? "You need their acceptance first."
+          : "Please send an interest first.",
       );
       return;
     }
@@ -254,9 +318,7 @@ function MemberProfilePage() {
     if (!user) return;
     if (connection !== "matched") {
       toast.info(
-        connection === "sent"
-          ? "Calls unlock once they accept."
-          : "Please send an interest first.",
+        connection === "sent" ? "Calls unlock once they accept." : "Please send an interest first.",
       );
       return;
     }
@@ -267,7 +329,11 @@ function MemberProfilePage() {
     setBusy(true);
     try {
       const callId = await startMatchedCall(user.id, id, type);
-      navigate({ to: "/call/$id", params: { id: callId } });
+      navigate({
+        to: "/call/$id",
+        params: { id: callId },
+        search: { from: window.location.pathname + window.location.search },
+      });
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -292,13 +358,19 @@ function MemberProfilePage() {
       <div className="mb-4 flex justify-end">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" className="rounded-full" aria-label="More options">
+            <Button
+              variant="outline"
+              size="icon"
+              className="rounded-full"
+              aria-label="More options"
+            >
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            {profile.photos_private && connection !== "matched" && (
-              photoAccess === "none" || photoAccess === "rejected" ? (
+            {profile.photos_private &&
+              connection !== "matched" &&
+              (photoAccess === "none" || photoAccess === "rejected" ? (
                 <DropdownMenuItem onClick={requestPhotoAccess} disabled={busy}>
                   <ImageOff className="mr-2 h-4 w-4" /> Request photo access
                 </DropdownMenuItem>
@@ -306,8 +378,7 @@ function MemberProfilePage() {
                 <DropdownMenuItem onClick={cancelPhotoAccess} disabled={busy}>
                   <Clock className="mr-2 h-4 w-4" /> Cancel photo request
                 </DropdownMenuItem>
-              ) : null
-            )}
+              ) : null)}
             {connection === "sent" && (
               <DropdownMenuItem onClick={doWithdrawInterest} disabled={busy}>
                 <X className="mr-2 h-4 w-4" /> Withdraw interest
@@ -353,8 +424,13 @@ function MemberProfilePage() {
                   {photoAccess === "pending" ? (
                     <p className="text-xs text-muted-foreground">Request pending…</p>
                   ) : photoAccess === "approved" ? null : (
-                    <Button size="sm" variant="outline" className="rounded-full"
-                      onClick={requestPhotoAccess} disabled={busy}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full"
+                      onClick={requestPhotoAccess}
+                      disabled={busy}
+                    >
                       Request access
                     </Button>
                   )}
@@ -486,7 +562,9 @@ function MemberProfilePage() {
               >
                 <option value="">Select an issue…</option>
                 {REPORT_CATEGORIES.map((c) => (
-                  <option key={c.value} value={c.value}>{c.label}</option>
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
                 ))}
               </select>
             </div>
@@ -515,7 +593,9 @@ function MemberProfilePage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReportOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setReportOpen(false)}>
+              Cancel
+            </Button>
             <Button onClick={submitReport} disabled={submitting}>
               {submitting ? "Sending…" : "Submit report"}
             </Button>

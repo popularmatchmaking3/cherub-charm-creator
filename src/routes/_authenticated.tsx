@@ -5,14 +5,35 @@ import { Button } from "@/components/ui/button";
 import { useIsAdmin } from "@/lib/use-is-admin";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Phone, Video, PhoneOff, Menu, X, Bell, ShieldCheck, LifeBuoy, HelpCircle, BadgeCheck, Settings as SettingsIcon, Search as SearchIcon, Heart } from "lucide-react";
+import {
+  Phone,
+  Video,
+  PhoneOff,
+  Menu,
+  X,
+  Bell,
+  ShieldCheck,
+  LifeBuoy,
+  HelpCircle,
+  BadgeCheck,
+  Settings as SettingsIcon,
+  Search as SearchIcon,
+  Heart,
+} from "lucide-react";
 import { useAppSettings } from "@/lib/use-app-settings";
-import { playCallConnected, startIncomingRing, stopIncomingRing, useGlobalClickSound, playNotification } from "@/lib/click-sound";
+import {
+  playCallConnected,
+  startIncomingRing,
+  stopIncomingRing,
+  useGlobalClickSound,
+  playNotification,
+} from "@/lib/click-sound";
 import { useServerFn } from "@tanstack/react-start";
 import { checkAndLogSession } from "@/lib/security.functions";
 import { usePresenceHeartbeat } from "@/lib/use-presence";
 import { LanguageSelector } from "@/components/language-selector";
 import { useReviewStatus } from "@/lib/use-review-status";
+import { ensurePushSubscription } from "@/lib/push-subscription";
 
 export const Route = createFileRoute("/_authenticated")({
   component: AuthLayout,
@@ -62,20 +83,54 @@ function AuthLayout() {
         /* network or unauth — ignore */
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  // Ask for browser notification permission once
+  // Register WebPush after login. Android uses the native permission bridge;
+  // regular browsers use the browser's own permission prompt.
   useEffect(() => {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    if (Notification.permission === "default") {
-      const t = setTimeout(() => {
-        Notification.requestPermission().catch(() => {});
-      }, 2000);
-      return () => clearTimeout(t);
+    if (!user || !session || typeof window === "undefined" || !("Notification" in window)) return;
+    type PushWindow = Window & {
+      UDMPerms?: { request?: (feature: string) => void };
+      __udmNotifCallbacks?: Array<(granted: boolean) => void>;
+    };
+    const pushWindow = window as PushWindow;
+    let cancelled = false;
+    const subscribe = async () => {
+      if (cancelled || Notification.permission !== "granted") return;
+      await ensurePushSubscription(session.access_token);
+    };
+    const onNativeResult = (granted: boolean) => {
+      if (granted) void subscribe();
+    };
+
+    if (Notification.permission === "granted") {
+      void subscribe();
+    } else if (Notification.permission === "default") {
+      if (pushWindow.UDMPerms?.request) {
+        pushWindow.__udmNotifCallbacks = pushWindow.__udmNotifCallbacks ?? [];
+        pushWindow.__udmNotifCallbacks.push(onNativeResult);
+        pushWindow.UDMPerms.request("notifications");
+      } else {
+        Notification.requestPermission()
+          .then((permission) => {
+            if (permission === "granted") void subscribe();
+          })
+          .catch(() => {});
+      }
     }
-  }, []);
+    return () => {
+      cancelled = true;
+      if (pushWindow.__udmNotifCallbacks) {
+        pushWindow.__udmNotifCallbacks = pushWindow.__udmNotifCallbacks.filter(
+          (cb) => cb !== onNativeResult,
+        );
+      }
+    };
+  }, [user, session]);
 
   // Load notifications + realtime
   useEffect(() => {
@@ -120,7 +175,11 @@ function AuthLayout() {
           );
           setUnread((u) => u + 1);
           toast(n.title, { description: n.body });
-          try { playNotification(); } catch { /* noop */ }
+          try {
+            playNotification();
+          } catch {
+            /* noop */
+          }
           if (
             typeof window !== "undefined" &&
             "Notification" in window &&
@@ -192,7 +251,16 @@ function AuthLayout() {
       .limit(1)
       .maybeSingle()
       .then(({ data }) => {
-        if (data) showIncomingCall(data as { id: string; type: "audio" | "video"; caller_id: string; status: string; created_at: string });
+        if (data)
+          showIncomingCall(
+            data as {
+              id: string;
+              type: "audio" | "video";
+              caller_id: string;
+              status: string;
+              created_at: string;
+            },
+          );
       });
 
     const channel = supabase
@@ -200,7 +268,16 @@ function AuthLayout() {
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "calls", filter: `callee_id=eq.${user.id}` },
-        (payload) => showIncomingCall(payload.new as { id: string; type: "audio" | "video"; caller_id: string; status: string; created_at: string }),
+        (payload) =>
+          showIncomingCall(
+            payload.new as {
+              id: string;
+              type: "audio" | "video";
+              caller_id: string;
+              status: string;
+              created_at: string;
+            },
+          ),
       )
       .on(
         "postgres_changes",
@@ -231,7 +308,11 @@ function AuthLayout() {
     stopIncomingRing();
     playCallConnected();
     setIncoming(null);
-    navigate({ to: "/call/$id", params: { id: callId } });
+    navigate({
+      to: "/call/$id",
+      params: { id: callId },
+      search: { from: location.pathname },
+    });
   };
   const decline = async () => {
     if (!incoming) return;
@@ -258,7 +339,9 @@ function AuthLayout() {
   if (settings.maintenance_mode && !isAdmin) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-        <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">United Disabled Matrimony</p>
+        <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">
+          United Disabled Matrimony
+        </p>
         <h1 className="mt-3 font-display text-4xl">Under maintenance</h1>
         <p className="mt-4 max-w-md text-muted-foreground">{settings.maintenance_message}</p>
         <Button
@@ -477,10 +560,14 @@ function AuthLayout() {
                 Browse
               </Link>
               <Link to="/recommendations" className="py-2 text-foreground">
-                <span className="inline-flex items-center gap-2"><Heart className="h-4 w-4" /> Daily Picks</span>
+                <span className="inline-flex items-center gap-2">
+                  <Heart className="h-4 w-4" /> Daily Picks
+                </span>
               </Link>
               <Link to="/search" className="py-2 text-foreground">
-                <span className="inline-flex items-center gap-2"><SearchIcon className="h-4 w-4" /> Search</span>
+                <span className="inline-flex items-center gap-2">
+                  <SearchIcon className="h-4 w-4" /> Search
+                </span>
               </Link>
               <Link to="/matches" className="py-2 text-foreground">
                 Matches
@@ -497,22 +584,32 @@ function AuthLayout() {
                 <span className="inline-flex items-center gap-2">💡 Suggest a feature</span>
               </Link>
               <Link to="/stories" className="py-2 text-foreground">
-                <span className="inline-flex items-center gap-2"><Heart className="h-4 w-4" /> Success Stories</span>
+                <span className="inline-flex items-center gap-2">
+                  <Heart className="h-4 w-4" /> Success Stories
+                </span>
               </Link>
               <Link to="/profile" className="py-2 text-foreground">
                 My Profile
               </Link>
               <Link to="/settings" className="py-2 text-foreground">
-                <span className="inline-flex items-center gap-2"><SettingsIcon className="h-4 w-4" /> Settings</span>
+                <span className="inline-flex items-center gap-2">
+                  <SettingsIcon className="h-4 w-4" /> Settings
+                </span>
               </Link>
               <Link to="/verification" className="py-2 text-foreground">
-                <span className="inline-flex items-center gap-2"><BadgeCheck className="h-4 w-4" /> Verification status</span>
+                <span className="inline-flex items-center gap-2">
+                  <BadgeCheck className="h-4 w-4" /> Verification status
+                </span>
               </Link>
               <Link to="/support" className="py-2 text-foreground">
-                <span className="inline-flex items-center gap-2"><LifeBuoy className="h-4 w-4" /> Help &amp; Support</span>
+                <span className="inline-flex items-center gap-2">
+                  <LifeBuoy className="h-4 w-4" /> Help &amp; Support
+                </span>
               </Link>
               <Link to="/faq" className="py-2 text-foreground">
-                <span className="inline-flex items-center gap-2"><HelpCircle className="h-4 w-4" /> FAQ</span>
+                <span className="inline-flex items-center gap-2">
+                  <HelpCircle className="h-4 w-4" /> FAQ
+                </span>
               </Link>
               {isAdmin && (
                 <Link to="/admin" className="py-2 font-medium text-primary">
